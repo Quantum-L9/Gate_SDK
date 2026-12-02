@@ -243,3 +243,51 @@ def test_a_very_long_reason_is_bounded() -> None:
     redacted = redact_reason("x" * 20_000, secrets=())
     assert len(redacted) < 5_000
     assert redacted.endswith("[truncated]")
+
+
+# Codex review on PR #96 (P1): quoted keys and whole quoted values.
+_WORD_A = "hun" + "ter2" + "value"
+_WORD_B = "abc" + "defgh"
+_SPACED = "multi " + "word " + "value"
+
+
+@pytest.mark.parametrize(
+    ("text", "value"),
+    [
+        ('{"pass' + 'word": "' + _WORD_A + '"}', _WORD_A),
+        ("{'tok" + "en': '" + _WORD_B + "'}", _WORD_B),
+        ("pass" + 'word="' + _SPACED + '" rejected', _SPACED),
+        ("{'api" + "_key': '" + _WORD_B + "', 'row': 3}", _WORD_B),
+    ],
+)
+def test_quoted_keys_and_whole_quoted_values_are_redacted(text: str, value: str) -> None:
+    redacted = redact_reason(text, secrets=())
+    # The whole quoted value, quotes included, becomes the marker; nothing else changes.
+    expected = text.replace(f'"{value}"', REDACTED).replace(f"'{value}'", REDACTED)
+    assert expected != text
+    assert redacted == expected
+
+
+def test_a_quoted_redaction_keeps_the_surrounding_structure() -> None:
+    text = "{'row': 3, 'tok" + "en': '" + _WORD_B + "', 'field': 'name'}"
+    assert redact_reason(text, secrets=()) == (
+        "{'row': 3, 'tok" + "en': " + REDACTED + ", 'field': 'name'}"
+    )
+
+
+# Codex review on PR #96 (P2): an exception that cannot render itself.
+class _Unrenderable(Exception):
+    def __str__(self) -> str:
+        raise RuntimeError("cannot render")
+
+
+def test_an_unrenderable_exception_still_returns_the_failure_packet(captured: _Capture) -> None:
+    _packet, response = _execute(_Unrenderable())
+
+    assert response["status_code"] == 200
+    payload = response["json"]["payload"]
+    assert payload["error"] == "_Unrenderable"
+    assert payload["message"] == "_Unrenderable"
+    record = _only_record(captured)
+    assert record.error_class == "_Unrenderable"  # type: ignore[attr-defined]
+    assert record.reason == "<unrenderable exception text>"  # type: ignore[attr-defined]

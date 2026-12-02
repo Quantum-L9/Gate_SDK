@@ -49,13 +49,30 @@ _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
         r"\g<1>\g<2>" + REDACTED,
     ),
     (
+        # A secret-named key, bare or quoted (``password=``, ``"token": ``,
+        # ``'api_key':``), then its value: a whole quoted string, or a bare run.
         re.compile(
-            r"(?i)\b([a-z0-9_-]*(?:password|passwd|secret|token|api[_-]?key|private[_-]?key)"
-            r"[a-z0-9_-]*\s*[=:]\s*)(['\"]?)[^\s'\",;]+"
+            r"(?i)((?<![a-z0-9_-])[\"']?[a-z0-9_-]*"
+            r"(?:password|passwd|secret|token|api[_-]?key|private[_-]?key)"
+            r"[a-z0-9_-]*[\"']?\s*[=:]\s*)"
+            r"(?:\"[^\"]*\"|'[^']*'|[^\s'\",;}\]]+)"
         ),
-        r"\g<1>\g<2>" + REDACTED,
+        r"\g<1>" + REDACTED,
     ),
 )
+_UNRENDERABLE = "<unrenderable exception text>"
+
+
+def _render(error: BaseException) -> str:
+    """``str(error)``, or a fixed marker when the exception cannot render itself.
+
+    An application exception whose ``__str__`` raises must not turn the node's
+    failure handling into a second, unhandled error.
+    """
+    try:
+        return str(error)
+    except Exception:
+        return _UNRENDERABLE
 
 
 def node_secrets(
@@ -95,23 +112,29 @@ def log_failure_reason(
     problem_code: str | None,
     environ: Mapping[str, str] | None = None,
 ) -> None:
-    """Log one refused packet's reason at warning level, secrets redacted."""
-    reason = redact_reason(str(error), secrets=node_secrets(config, environ))
-    packet_id = str(packet.header.packet_id)
-    action = packet.header.action
-    error_class = error.__class__.__name__
-    _LOGGER.warning(
-        "node_failure_reason packet_id=%s action=%s error=%s problem=%s reason=%s",
-        packet_id,
-        action,
-        error_class,
-        problem_code,
-        reason,
-        extra={
-            "packet_id": packet_id,
-            "action": action,
-            "error_class": error_class,
-            "problem_code": problem_code,
-            "reason": reason,
-        },
-    )
+    """Log one refused packet's reason at warning level, secrets redacted.
+
+    Never raises: the caller's failure handling continues whatever happens here.
+    """
+    try:
+        reason = redact_reason(_render(error), secrets=node_secrets(config, environ))
+        packet_id = str(packet.header.packet_id)
+        action = packet.header.action
+        error_class = error.__class__.__name__
+        _LOGGER.warning(
+            "node_failure_reason packet_id=%s action=%s error=%s problem=%s reason=%s",
+            packet_id,
+            action,
+            error_class,
+            problem_code,
+            reason,
+            extra={
+                "packet_id": packet_id,
+                "action": action,
+                "error_class": error_class,
+                "problem_code": problem_code,
+                "reason": reason,
+            },
+        )
+    except Exception:
+        _LOGGER.exception("node_failure_reason could not be logged")
