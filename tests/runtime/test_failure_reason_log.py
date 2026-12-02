@@ -202,7 +202,7 @@ def test_the_logged_reason_redacts_the_node_s_own_secrets(
 # literal that a secret scanner reads as a credential.
 _PEM_BODY = "pem-body-" + "line-one"
 _PEM = "-----BEGIN " + "PRIVATE KEY-----\n" + _PEM_BODY + "\n-----END " + "PRIVATE KEY-----"
-_URL_VALUE = "Zx9pass" + "4Run"
+_URL_VALUE = "Zx9q" + "7run4"
 _BEARER_VALUE = "tok" + "en.payload.sig9"
 _ASSIGNED_VALUE = "Run4Neo" + "4jPw"
 _API_VALUE = "k3y-value-" + "123456"
