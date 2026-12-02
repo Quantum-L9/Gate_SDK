@@ -14,7 +14,12 @@ from constellation_node_sdk.transport.packet import TransportPacket
 
 from .config import NodeRuntimeConfig, get_runtime_config
 from .errors import raise_http_exception
-from .execution import create_error_transport_packet, execute_transport_packet
+from .execution import (
+    create_error_transport_packet,
+    execute_transport_packet,
+    structured_problem_code,
+)
+from .failure_log import log_failure_reason
 from .inbound_policy import validate_execute_ingress_packet, validate_relay_ingress_packet
 from .lifecycle import LifecycleHook, NoOpLifecycle
 from .observability import (
@@ -173,6 +178,15 @@ async def _handle_transport_request(
         hop_len = (
             len(packet.hop_trace) if packet is not None and packet.hop_trace is not None else 0
         )
+        if packet is not None:
+            # The caller gets the class name or problem code (unless exposure is
+            # on); the node keeps the reason, redacted (lane SDK-ERRLOG-2).
+            log_failure_reason(
+                packet,
+                exc,
+                config=resolved_config,
+                problem_code=structured_problem_code(exc),
+            )
         if packet is not None and resolved_config.return_transport_errors:
             response_signing_key, response_signing_algorithm = _key_material_from_config(
                 resolved_config

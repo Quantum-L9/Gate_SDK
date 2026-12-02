@@ -275,6 +275,12 @@ def _structured_problem(error: Exception) -> tuple[str, str] | None:
     return code, message
 
 
+def structured_problem_code(error: Exception) -> str | None:
+    """The declared ``problem`` code of *error*, or None (same contract as above)."""
+    problem = _structured_problem(error)
+    return problem[0] if problem is not None else None
+
+
 def create_error_transport_packet(
     packet: TransportPacket,
     error: Exception,
