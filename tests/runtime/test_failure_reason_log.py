@@ -291,3 +291,11 @@ def test_an_unrenderable_exception_still_returns_the_failure_packet(captured: _C
     record = _only_record(captured)
     assert record.error_class == "_Unrenderable"  # type: ignore[attr-defined]
     assert record.reason == "<unrenderable exception text>"  # type: ignore[attr-defined]
+
+
+def test_each_key_block_is_redacted_alone_and_an_unterminated_one_to_the_end() -> None:
+    begin = "-----BEGIN " + "PRIVATE KEY-----"
+    end = "-----END " + "PRIVATE KEY-----"
+    two = f"x {begin}\nbody-one\n{end} mid {begin}\nbody-two\n{end} z"
+    assert redact_reason(two, secrets=()) == f"x {REDACTED} mid {REDACTED} z"
+    assert redact_reason(f"a {begin}\nbody-one no end", secrets=()) == f"a {REDACTED}"

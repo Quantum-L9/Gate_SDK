@@ -35,7 +35,11 @@ _TRUNCATED = " [truncated]"
 _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
-            r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)",
+            # The block up to and including its END line, or to the end of the
+            # text when the END line is missing.
+            r"-----BEGIN [A-Z ]*PRIVATE KEY-----"
+            r"(?:(?!-----END [A-Z ]*PRIVATE KEY-----).)*"
+            r"(?:-----END [A-Z ]*PRIVATE KEY-----)?",
             re.DOTALL,
         ),
         REDACTED,
@@ -45,7 +49,7 @@ _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
         r"\g<1>" + REDACTED + "@",
     ),
     (
-        re.compile(r"\b(bearer|basic)(\s+)[A-Za-z0-9._~+/=-]{8,}", re.IGNORECASE),
+        re.compile(r"\b(bearer|basic)(\s+)[a-z0-9._~+/=-]{8,}", re.IGNORECASE),
         r"\g<1>\g<2>" + REDACTED,
     ),
     (
