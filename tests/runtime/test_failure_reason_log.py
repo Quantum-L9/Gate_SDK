@@ -202,9 +202,9 @@ def test_the_logged_reason_redacts_the_node_s_own_secrets(
 # literal that a secret scanner reads as a credential.
 _PEM_BODY = "pem-body-" + "line-one"
 _PEM = "-----BEGIN " + "PRIVATE KEY-----\n" + _PEM_BODY + "\n-----END " + "PRIVATE KEY-----"
-_URL_PASSWORD = "Zx9pass" + "4Run"
-_BEARER = "tok" + "en.payload.sig9"
-_ASSIGNED = "Run4Neo" + "4jPw"
+_URL_VALUE = "Zx9pass" + "4Run"
+_BEARER_VALUE = "tok" + "en.payload.sig9"
+_ASSIGNED_VALUE = "Run4Neo" + "4jPw"
 _API_VALUE = "k3y-value-" + "123456"
 
 
@@ -213,12 +213,12 @@ _API_VALUE = "k3y-value-" + "123456"
     [
         (f"bad key {_PEM} end", _PEM_BODY, "bad key"),
         (
-            "connect failed: postgresql+asyncpg://seam:" + _URL_PASSWORD + "@127.0.0.1:5432/seam",
-            _URL_PASSWORD,
+            "connect failed: postgresql+asyncpg://seam:" + _URL_VALUE + "@127.0.0.1:5432/seam",
+            _URL_VALUE,
             "postgresql+asyncpg://seam:",
         ),
-        ("upstream said Authorization: Bearer " + _BEARER, _BEARER, "Bearer"),
-        ("config NEO4J_" + "PASSWORD=" + _ASSIGNED + " rejected", _ASSIGNED, "NEO4J_"),
+        ("upstream said Authorization: Bearer " + _BEARER_VALUE, _BEARER_VALUE, "Bearer"),
+        ("config NEO4J_" + "PASSWORD=" + _ASSIGNED_VALUE + " rejected", _ASSIGNED_VALUE, "NEO4J_"),
         ("api" + '_key: "' + _API_VALUE + '"', _API_VALUE, "api"),
     ],
 )
