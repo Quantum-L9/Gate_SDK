@@ -24,9 +24,6 @@ from .config import NodeRuntimeConfig
 _LOGGER = logging.getLogger(__name__)
 
 REDACTED = "<redacted>"
-# A configured value shorter than this is not treated as a secret: replacing it
-# would redact ordinary words in the reason.
-MIN_SECRET_LENGTH = 8
 MAX_REASON_LENGTH = 4_000
 _TRUNCATED = " [truncated]"
 
@@ -96,11 +93,15 @@ def node_secrets(
 
 
 def redact_reason(text: str, *, secrets: Iterable[str]) -> str:
-    """``text`` with every known secret value and secret-shaped span replaced, bounded."""
+    """``text`` with every known secret value and secret-shaped span replaced, bounded.
+
+    A configured secret is redacted whatever its length: a short real credential
+    must not be logged, and over-redacting a reason costs only readability.
+    """
     redacted = text
-    for value in sorted({s.strip() for s in secrets if s}, key=len, reverse=True):
-        if len(value) >= MIN_SECRET_LENGTH:
-            redacted = redacted.replace(value, REDACTED)
+    known = {value.strip() for value in secrets if value and value.strip()}
+    for value in sorted(known, key=len, reverse=True):
+        redacted = redacted.replace(value, REDACTED)
     for pattern, replacement in _PATTERNS:
         redacted = pattern.sub(replacement, redacted)
     if len(redacted) > MAX_REASON_LENGTH:

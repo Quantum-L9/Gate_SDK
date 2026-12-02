@@ -231,12 +231,15 @@ def test_secret_shaped_text_is_redacted(text: str, secret: str, kept: str) -> No
 
 def test_redaction_leaves_ordinary_reasons_alone() -> None:
     reason = "row 0 facility_id: expected string (required id), got missing"
-    assert redact_reason(reason, secrets=("short",)) == reason
+    assert redact_reason(reason, secrets=("absent-value", "")) == reason
 
 
-def test_short_configured_values_are_not_treated_as_secrets() -> None:
-    """A value too short to be a key would redact ordinary words."""
-    assert redact_reason("row 0 refused", secrets=("row", "")) == "row 0 refused"
+def test_a_short_configured_secret_is_still_redacted() -> None:
+    """Codex review on #97: a configured credential is redacted whatever its length."""
+    short = "k" + "7q"
+    assert redact_reason(f"refused under {short} at row 0", secrets=(short, "", "   ")) == (
+        f"refused under {REDACTED} at row 0"
+    )
 
 
 def test_a_very_long_reason_is_bounded() -> None:
