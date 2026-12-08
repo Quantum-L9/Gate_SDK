@@ -32,12 +32,6 @@ if ! date -d "$expires" +%s >/dev/null 2>&1; then
   echo "FAIL: $IGNORE_FILE EXPIRES value is not a valid date: $expires" >&2
   exit 1
 fi
-if [[ "$(date -u +%Y-%m-%d)" > "$expires" ]]; then
-  echo "FAIL: pip-audit suppressions expired on $expires." >&2
-  echo "      Re-review $IGNORE_FILE: drop entries whose upstream constraint is" >&2
-  echo "      gone, and extend EXPIRES only for those that still hold." >&2
-  exit 1
-fi
 
 # --- build the flags --------------------------------------------------------
 args=()
@@ -50,6 +44,17 @@ while IFS= read -r line; do
   ids+=("$line")
   args+=(--ignore-vuln "$line")
 done <"$IGNORE_FILE"
+
+# The expiry governs active suppressions: with none listed nothing is waived
+# and there is nothing to re-review, so an empty list audits with no flags.
+if [[ ${#ids[@]} -gt 0 ]]; then
+  if [[ "$(date -u +%Y-%m-%d)" > "$expires" ]]; then
+    echo "FAIL: pip-audit suppressions expired on $expires." >&2
+    echo "      Re-review $IGNORE_FILE: drop entries whose upstream constraint is" >&2
+    echo "      gone, and extend EXPIRES only for those that still hold." >&2
+    exit 1
+  fi
+fi
 
 if [[ ${#ids[@]} -eq 0 ]]; then
   echo "pip-audit: no suppressions active (list empty)"
