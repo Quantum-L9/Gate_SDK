@@ -47,13 +47,11 @@ done <"$IGNORE_FILE"
 
 # The expiry governs active suppressions: with none listed nothing is waived
 # and there is nothing to re-review, so an empty list audits with no flags.
-if [[ ${#ids[@]} -gt 0 ]]; then
-  if [[ "$(date -u +%Y-%m-%d)" > "$expires" ]]; then
-    echo "FAIL: pip-audit suppressions expired on $expires." >&2
-    echo "      Re-review $IGNORE_FILE: drop entries whose upstream constraint is" >&2
-    echo "      gone, and extend EXPIRES only for those that still hold." >&2
-    exit 1
-  fi
+if [[ ${#ids[@]} -gt 0 && "$(date -u +%Y-%m-%d)" > "$expires" ]]; then
+  echo "FAIL: pip-audit suppressions expired on $expires." >&2
+  echo "      Re-review $IGNORE_FILE: drop entries whose upstream constraint is" >&2
+  echo "      gone, and extend EXPIRES only for those that still hold." >&2
+  exit 1
 fi
 
 if [[ ${#ids[@]} -eq 0 ]]; then
