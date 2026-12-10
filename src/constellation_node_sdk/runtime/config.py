@@ -6,6 +6,11 @@ from functools import lru_cache
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from constellation_node_sdk.transport.key_binding import (
+    BoundVerifyingKeys,
+    bind_verifying_keys,
+)
+
 _ALLOWED_ENVIRONMENTS = {"local", "dev", "test", "staging", "prod"}
 _ALLOWED_SIGNING_ALGORITHMS = {"hmac-sha256", "ed25519"}
 
@@ -37,7 +42,7 @@ def _env_json_map(name: str) -> dict[str, str]:
     return result
 
 
-class NodeRuntimeConfig(BaseModel):
+class NodeRuntimeConfig(BoundVerifyingKeys, BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     environment: str
@@ -55,6 +60,11 @@ class NodeRuntimeConfig(BaseModel):
     signing_private_key: str | None = None
     signing_key_id: str | None = None
     verifying_keys: dict[str, str] = Field(default_factory=dict)
+    # Per-key signature algorithm for verifying keys whose material is ambiguous
+    # (exactly 32 raw bytes): {key_id: "ed25519" | "hmac-sha256"}. A PEM Ed25519
+    # public key binds to ed25519 and any other raw value to hmac-sha256 without
+    # a declaration. The node's own signing algorithm never binds a peer key.
+    verifying_key_algorithms: dict[str, str] = Field(default_factory=dict)
 
     allowed_actions: tuple[str, ...] = ()
     allowed_packet_types: tuple[str, ...] = ("request", "command", "delegation", "replay_request")
@@ -189,6 +199,18 @@ class NodeRuntimeConfig(BaseModel):
             raise ValueError("gate_url must start with http:// or https://")
         return normalized
 
+    def _binding_required(self) -> bool:
+        return self.require_signature
+
+    def _own_signing_material(self) -> str | bytes | None:
+        return self.signing_private_key if self.signing_algorithm == "ed25519" else self.signing_key
+
+    @model_validator(mode="after")
+    def validate_verifying_key_algorithms(self) -> NodeRuntimeConfig:
+        """Every declaration names a known key id, a supported algorithm and agrees with the key."""
+        bind_verifying_keys(self.verifying_keys, self.verifying_key_algorithms)
+        return self
+
     @model_validator(mode="after")
     def validate_security_profile(self) -> NodeRuntimeConfig:
         if self.environment in {"staging", "prod"} and self.dev_mode:
@@ -231,16 +253,6 @@ class NodeRuntimeConfig(BaseModel):
 
         return self
 
-    def resolve_verifying_key(self, key_id: str | None) -> str | bytes | None:
-        if key_id is None:
-            return None
-        if key_id in self.verifying_keys:
-            return self.verifying_keys[key_id]
-        if self.signing_key_id is not None and key_id == self.signing_key_id:
-            if self.signing_algorithm == "hmac-sha256":
-                return self.signing_key
-        return None
-
 
 @lru_cache
 def get_runtime_config() -> NodeRuntimeConfig:
@@ -260,6 +272,7 @@ def get_runtime_config() -> NodeRuntimeConfig:
         signing_private_key=os.getenv("L9_SIGNING_PRIVATE_KEY"),
         signing_key_id=os.getenv("L9_SIGNING_KEY_ID"),
         verifying_keys=_env_json_map("L9_VERIFYING_KEYS_JSON"),
+        verifying_key_algorithms=_env_json_map("L9_VERIFYING_KEY_ALGORITHMS_JSON"),
         allowed_actions=_env_tuple("L9_ALLOWED_ACTIONS"),
         allowed_packet_types=_env_tuple("L9_ALLOWED_PACKET_TYPES")
         or ("request", "command", "delegation", "replay_request"),

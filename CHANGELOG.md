@@ -9,6 +9,102 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Changed
+- **Publication is derived from the remote, not recorded in the ledger.** The
+  release-identity ledger carried a field stating whether the GitHub release
+  existed, and a follow-up pull request had to flip it after every release:
+  forget it and a published release stayed unverified, flip it early and the
+  validator asserted a release that did not exist. The field is gone.
+  `scripts/validate_release_identity.py` now asks the canonical remote —
+  `git ls-remote --exit-code` against the exact release tag — and reads the
+  answer three ways: present is published, absent is prepared but not published,
+  and a remote that does not answer is a hard error rather than either verdict.
+  A tag object that exists locally but not on the remote is simply not published
+  yet, which is the case the removed field used to declare by hand.
+  `--release-gate` still requires the tag on the remote and HEAD == that object,
+  so a not-yet-published release cannot be published by passing the gate.
+- **The default mode is networked.** Deriving publication means a default run
+  needs the canonical remote to answer, and it fails closed when it does not.
+- **Unknown ledger fields are refused.** The ledger is validated against the
+  keys it is allowed to carry, so a retired field cannot return as an unread
+  statement. This is stricter than before.
+- **An annotated release tag resolves to its commit.** `git ls-remote` with an
+  exact tag pattern omits the `^{}` peel line, so the validator could compare a
+  release against a tag object instead of the commit that object names. It now
+  asks with a wider pattern and prefers the peeled commit.
+
+---
+
+## [1.3.4] — 2026-11-24
+
+### Fixed
+- **A peer's verifying key is bound by the key, never by the node's own
+  algorithm (D-1 regression in 1.3.3).** 1.3.3 bound every verifying key to the
+  verifying node's own `signing_algorithm`, so a node signing hmac-sha256 refused
+  Gate's ed25519 signatures (GATE-KEY-01). Each key id is still bound to exactly
+  one algorithm, now taken from a per-key declaration (`verifying_key_algorithms`
+  on `NodeRuntimeConfig`, `GateClientConfig` and `GateDispatchTransportConfig`;
+  env `L9_VERIFYING_KEY_ALGORITHMS_JSON`) or, where unambiguous, from the
+  material: a PEM Ed25519 public key is ed25519, raw material that is not 32
+  bytes is an HMAC secret. An undeclared 32-byte raw key is ambiguous and is
+  refused when a signature is required. The node's own algorithm binds only its
+  own key id. A declaration for an unknown key id, an unsupported algorithm, or
+  one contradicting the key material is a configuration error.
+  `resolve_verifying_key` still returns raw material; verification uses the new
+  `bound_key_resolver()`.
+
+### Changed
+- **Verifying-key resolution lives in one place.** The per-key declaration and
+  material-inference logic added in the D-1 regression fix is a single shared
+  mixin (`transport/key_binding.py`) used by the node runtime, `GateClient` and the
+  Gate dispatch transport, instead of three copies. No behaviour change; the
+  configuration surface and its validation are identical.
+## [1.3.3] — 2026-11-24
+
+### Security
+- **A signing key id is bound to exactly one signature algorithm (D-1).**
+  `verify_transport_packet_signature` used to take its algorithm from the
+  packet's own `security.signature_algorithm`, so a packet declaring
+  `hmac-sha256` under an ed25519 key id was verified with that key's *public*
+  bytes as the HMAC secret: anyone could forge any ed25519 participant.
+  Verification now accepts a binding — `key_algorithm=` for raw material, or a
+  `VerifyingKey(algorithm, material)` returned by the resolver — and refuses a
+  declared algorithm that differs from it before any cryptographic check. The
+  same binding covers hop signatures (`hop_key_algorithm=`). `GateClient`, the
+  Gate dispatch transport and the worker runtime bind every key they resolve to
+  their configured `signing_algorithm`. A resolver returning unbound raw
+  material with no `key_algorithm` keeps its previous behaviour; callers that
+  verify ed25519 participants must pass a binding.
+
+### Fixed
+- **An ed25519 `GateClient` can send (D-2).** `GateClientConfig` and
+  `GateDispatchTransportConfig` resolved their own key id to `signing_key`,
+  which under ed25519 is the private key, so outbound validation of the packet
+  just signed always failed with `invalid ed25519 transport signature`. The own
+  key id now resolves to the public key derived from the private key; HMAC
+  still resolves to the shared secret.
+- **One ed25519 env layout for client and runtime (D-3).** With
+  `L9_SIGNING_ALGORITHM=ed25519`, `get_gate_client_config_from_env` reads the
+  private key from `L9_SIGNING_PRIVATE_KEY`, the variable the worker runtime
+  reads, and refuses `L9_SIGNING_KEY`/`L9_SIGNING_SECRET` as the runtime does.
+  HMAC and unset-algorithm configurations read `L9_SIGNING_KEY` as before.
+
+### Changed
+- **make-v2 repository execution.** `.l9/repo-workflow.json` declares the
+  `make-v2` facade (phases `setup validate check test-fast test`) and
+  `Makefile` is regenerated from l9-ci-core. `Repo.mk` adds `repo-test-fast`,
+  a bounded literal pytest selection of every suite that exercises `src/`
+  (all package unit tests plus the contract, lock and release-identity
+  checks); `tests/packaging` and `tests/integration` stay out of it.
+  `make test` remains the whole suite.
+- **Pull-request CI runs `make test-fast`.** `ci.yml` gate 4 runs the bounded
+  selection. `coverage.yml` keeps an 80% floor on pull requests, applied to the
+  changed lines with `diff-cover` against the PR base, and the bounded run
+  itself must reach 90% (measured 90.9% on adoption). The whole suite with the
+  whole-repository `--cov-fail-under=80` now runs nightly and on
+  `workflow_dispatch` only. `diff-cover` gets its own hash lock,
+  `requirements/coverage.lock`, compiled against `dev.lock`.
+
+### Changed
 - **CI installs are hash-locked** (issue #53, SonarCloud `githubactions:S8541`
   / `S8544`, 62 findings on main). Every workflow installs only from
   `requirements/*.lock` with `--require-hashes --only-binary :all:`: `build`
@@ -25,6 +121,15 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The release SBOM describes the built wheel.** Gate 5 installs the runtime
   lock plus the wheel gate 4 produced, instead of an editable install, which
   would have required the build toolchain and listed it in the SBOM.
+- **A prepared release is validated before its tag exists.** The release-identity
+  validator treated the absence of the exact tag on a full clone as a disagreement,
+  which no release-preparation pull request can satisfy: the tag cannot exist before
+  the merge that creates it. A ledger field recorded whether the release had been
+  published yet (`pending` while prepared, `created` once published); a `pending`
+  ledger deferred the tag-object and channel checks to the release gate, which still
+  requires the tag, HEAD == that object, and an ancestor channel. Superseded: the
+  field is retired and publication is derived from the canonical remote — see
+  Unreleased.
 - `scripts/lock_requirements.py` regenerates every lock (scoped refresh;
   `LOCK_UPGRADE_ALL=1` for a full one). `scripts/validate_locks.py` (gate 2 and
   release gate 2) fails on a stale or disagreeing lock and on any unlocked

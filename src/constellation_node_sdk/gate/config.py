@@ -5,7 +5,12 @@ import os
 from collections.abc import Callable
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from constellation_node_sdk.transport.key_binding import (
+    BoundVerifyingKeys,
+    bind_verifying_keys,
+)
 
 
 def _env_optional_int(name: str) -> int | None:
@@ -39,6 +44,27 @@ def _env_verifying_keys(name: str) -> dict[str, str]:
     return result
 
 
+def _env_signing_key(signing_algorithm: str | None) -> str | None:
+    """
+    The client's signing material, from the same variables the worker runtime reads.
+
+    HMAC (and an unset algorithm) reads the shared secret from ``L9_SIGNING_KEY``
+    / ``L9_SIGNING_SECRET``, unchanged. ed25519 reads the private key from
+    ``L9_SIGNING_PRIVATE_KEY``, which is where ``get_runtime_config`` reads it,
+    so a node that is both a worker and an egress client has one layout. Like
+    the runtime, ed25519 refuses ``L9_SIGNING_KEY``: a value there is either a
+    misplaced private key or an HMAC secret that must not be signed with.
+    """
+    if signing_algorithm is not None and signing_algorithm.strip().lower() == "ed25519":
+        if os.getenv("L9_SIGNING_KEY") or os.getenv("L9_SIGNING_SECRET"):
+            raise ValueError(
+                "L9_SIGNING_KEY/L9_SIGNING_SECRET must not be used with ed25519; "
+                "set L9_SIGNING_PRIVATE_KEY"
+            )
+        return os.getenv("L9_SIGNING_PRIVATE_KEY") or None
+    return os.getenv("L9_SIGNING_KEY") or os.getenv("L9_SIGNING_SECRET")
+
+
 def _env_bool(name: str, default: bool = False) -> bool:
     raw = os.getenv(name)
     if raw is None:
@@ -46,7 +72,7 @@ def _env_bool(name: str, default: bool = False) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
-class GateClientConfig(BaseModel):
+class GateClientConfig(BoundVerifyingKeys, BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     gate_url: str
@@ -68,6 +94,11 @@ class GateClientConfig(BaseModel):
     signing_algorithm: str | None = None
     verify_response_signatures: bool = False
     verifying_keys: dict[str, str] = Field(default_factory=dict)
+    # Per-key signature algorithm for verifying keys whose material is ambiguous
+    # (exactly 32 raw bytes): {key_id: "ed25519" | "hmac-sha256"}. A PEM Ed25519
+    # public key binds to ed25519 and any other raw value to hmac-sha256 without
+    # a declaration. The node's own signing algorithm never binds a peer key.
+    verifying_key_algorithms: dict[str, str] = Field(default_factory=dict)
     verify_hop_signatures: bool = False
     allowed_gate_destination: str = "gate"
 
@@ -122,7 +153,10 @@ class GateClientConfig(BaseModel):
         """
         problems: list[str] = []
         if self.signing_key is None:
-            problems.append("no signing key (L9_SIGNING_KEY) is configured")
+            problems.append(
+                "no signing key (L9_SIGNING_KEY, or L9_SIGNING_PRIVATE_KEY for ed25519) "
+                "is configured"
+            )
         if self.signing_key is not None and self.signing_key_id is None:
             problems.append("a signing key is configured without a key id (L9_SIGNING_KEY_ID)")
         if self.signing_key is not None and self.signing_algorithm is None:
@@ -137,18 +171,14 @@ class GateClientConfig(BaseModel):
             )
         return problems
 
-    def resolve_verifying_key(self, key_id: str | None) -> str | bytes | None:
-        if key_id is None:
-            return None
-        if key_id in self.verifying_keys:
-            return self.verifying_keys[key_id]
-        if (
-            self.signing_key_id is not None
-            and key_id == self.signing_key_id
-            and self.signing_key is not None
-        ):
-            return self.signing_key
-        return None
+    def _binding_required(self) -> bool:
+        return self.require_signature or self.verify_response_signatures
+
+    @model_validator(mode="after")
+    def validate_verifying_key_algorithms(self) -> GateClientConfig:
+        """Every declaration names a known key id, a supported algorithm and agrees with the key."""
+        bind_verifying_keys(self.verifying_keys, self.verifying_key_algorithms)
+        return self
 
 
 class GateRegistrationConfig(BaseModel):
@@ -204,7 +234,11 @@ def get_gate_client_config_from_env(**overrides: Any) -> GateClientConfig:
         ),
         "timeout_seconds": lambda: float(os.getenv("GATE_CLIENT_TIMEOUT_SECONDS", "30.0")),
         "require_signature": lambda: _env_bool("L9_REQUIRE_SIGNATURE", False),
-        "signing_key": lambda: os.getenv("L9_SIGNING_KEY") or os.getenv("L9_SIGNING_SECRET"),
+        "signing_key": lambda: _env_signing_key(
+            overrides["signing_algorithm"]
+            if "signing_algorithm" in overrides
+            else os.getenv("L9_SIGNING_ALGORITHM")
+        ),
         "signing_key_id": lambda: os.getenv("L9_SIGNING_KEY_ID"),
         "signing_algorithm": lambda: os.getenv("L9_SIGNING_ALGORITHM"),
         "verify_response_signatures": lambda: _env_bool("L9_REQUIRE_SIGNATURE", False),
@@ -214,6 +248,7 @@ def get_gate_client_config_from_env(**overrides: Any) -> GateClientConfig:
         # empty map used to make every env-configured node reject every signed
         # Gate response with "no verifying key available".
         "verifying_keys": lambda: _env_verifying_keys("L9_VERIFYING_KEYS_JSON"),
+        "verifying_key_algorithms": lambda: _env_verifying_keys("L9_VERIFYING_KEY_ALGORITHMS_JSON"),
         "verify_hop_signatures": lambda: _env_bool("L9_VERIFY_HOP_SIGNATURES", False),
         "allowed_gate_destination": lambda: os.getenv("GATE_ALLOWED_DESTINATION", "gate"),
         "max_timeout_ms": lambda: _env_optional_int("GATE_CLIENT_MAX_TIMEOUT_MS"),

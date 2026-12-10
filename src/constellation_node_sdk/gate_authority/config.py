@@ -1,9 +1,14 @@
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+
+from constellation_node_sdk.transport.key_binding import (
+    BoundVerifyingKeys,
+    bind_verifying_keys,
+)
 
 
-class GateDispatchTransportConfig(BaseModel):
+class GateDispatchTransportConfig(BoundVerifyingKeys, BaseModel):
     """
     Configuration for Gate's worker-dispatch transport.
 
@@ -31,6 +36,11 @@ class GateDispatchTransportConfig(BaseModel):
 
     verify_response_signatures: bool = False
     verifying_keys: dict[str, str] = {}
+    # Per-key signature algorithm for verifying keys whose material is ambiguous
+    # (exactly 32 raw bytes): {key_id: "ed25519" | "hmac-sha256"}. A PEM Ed25519
+    # public key binds to ed25519 and any other raw value to hmac-sha256 without
+    # a declaration. The node's own signing algorithm never binds a peer key.
+    verifying_key_algorithms: dict[str, str] = {}
     verify_hop_signatures: bool = False
 
     @field_validator("local_gate_node")
@@ -63,15 +73,11 @@ class GateDispatchTransportConfig(BaseModel):
             normalized[normalized_key] = normalized_value
         return normalized
 
-    def resolve_verifying_key(self, key_id: str | None) -> str | bytes | None:
-        if key_id is None:
-            return None
-        if key_id in self.verifying_keys:
-            return self.verifying_keys[key_id]
-        if (
-            self.signing_key_id is not None
-            and key_id == self.signing_key_id
-            and self.signing_key is not None
-        ):
-            return self.signing_key
-        return None
+    def _binding_required(self) -> bool:
+        return self.require_signature or self.verify_response_signatures
+
+    @model_validator(mode="after")
+    def validate_verifying_key_algorithms(self) -> GateDispatchTransportConfig:
+        """Every declaration names a known key id, a supported algorithm and agrees with the key."""
+        bind_verifying_keys(self.verifying_keys, self.verifying_key_algorithms)
+        return self
