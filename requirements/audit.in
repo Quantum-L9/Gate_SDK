@@ -4,4 +4,4 @@
 pip-audit
 # Floor, not a pin: filelock 4.2.7 (pulled in through cachecontrol) carries 30
 # advisories fixed in 4.3.0 that gate-5 reports once nothing is suppressed.
-filelock>=4.3.0
+filelock>=4.3.3

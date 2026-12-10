@@ -4,4 +4,4 @@
 pre-commit==4.7.0
 # Floor, not a pin: filelock 4.2.7 (pulled in through virtualenv) carries 30
 # advisories fixed in 4.3.0 (as requirements/audit.in, #101).
-filelock>=4.3.0
+filelock>=4.3.3
