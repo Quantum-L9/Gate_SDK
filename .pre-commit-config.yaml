@@ -29,7 +29,7 @@ repos:
           - httpx>=0.29.0
           - prometheus-client>=0.26.0
           - python-json-logger>=2.0.7
-          - cryptography>=43.0.0,<45
+          - cryptography>=51.0.0,<52
           - PyYAML>=6.0.4
           - types-PyYAML
           - types-requests
