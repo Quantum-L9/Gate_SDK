@@ -17,6 +17,28 @@ Brief kind: builder. Scope: the branches of #80, #102, #97 and #98; no merges.
   cryptography 50.0.2) and made the expiry apply only to active suppressions.
   gate-5-dep-audit is green on main `160c7a5`.
 
+### Per-advisory re-evaluation (CTO directive, 2026-12-10)
+
+Each expired suppression was re-evaluated on its merits. Fixed versions are
+from OSV (`api.osv.dev/v1/vulns/<id>`). Installed versions are the pins in
+`requirements/{runtime,dev,twine}.lock` (cryptography) and
+`requirements/{audit,precommit}.lock` (filelock) on main `160c7a5`.
+
+| ID | Package | Installed | Fixed in | Decision | Evidence |
+|---|---|---|---|---|---|
+| PYSEC-2026-35 | cryptography | 50.0.2 | 46.0.6 | Suppression dropped; installed version is fixed | lock pins 50.0.2 ≥ 46.0.6 |
+| PYSEC-2026-2141 | cryptography | 50.0.2 | 46.0.5 | Suppression dropped; installed version is fixed | lock pins 50.0.2 ≥ 46.0.5 |
+| PYSEC-2026-3552 | cryptography | 50.0.2 | 50.0.0 | Suppression dropped; installed version is fixed | lock pins 50.0.2 ≥ 50.0.0 |
+| PYSEC-2026-3553 | cryptography | 50.0.2 | 49.0.0 | Suppression dropped; installed version is fixed | lock pins 50.0.2 ≥ 49.0.0 |
+| PYSEC-2026-3554 | cryptography | 50.0.2 | 49.0.0 | Suppression dropped; installed version is fixed | lock pins 50.0.2 ≥ 49.0.0 |
+| GHSA-537c-gmf6-5ccf | cryptography | 50.0.2 | 48.0.1 | Suppression dropped; installed version is fixed | lock pins 50.0.2 ≥ 48.0.1 |
+| 30 filelock advisories (surfaced once the list emptied) | filelock | 4.3.3 | 4.3.0 | Upgraded 4.2.7 → 4.3.3 (`filelock>=4.3.0` floor in `requirements/audit.in:7`, #101; precommit via #100) | `audit.lock` and `precommit.lock` pin 4.3.3 |
+
+No suppression was renewed and no expiry was extended: `.github/pip-audit-ignore.txt`
+on main lists none. Main's gate-5 run (job `147776443552`, run `48150537824`)
+prints `pip-audit: no suppressions active (list empty)` and
+`No known vulnerabilities found`.
+
 ## Q2 — fix
 
 The fix already lives at its owner on main, so no new PR and no ignore-list
