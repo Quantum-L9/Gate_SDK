@@ -24,12 +24,12 @@ repos:
         files: ^src/
         additional_dependencies:
           - pydantic>=2.14.4
-          - fastapi>=0.165.1
+          - fastapi>=0.165.2
           - starlette>=0.37.2
           - httpx>=0.29.0
           - prometheus-client>=0.26.0
           - python-json-logger>=2.0.7
-          - cryptography>=51.0.0,<52
+          - cryptography>=51.0.1,<52
           - PyYAML>=6.0.4
           - types-PyYAML
           - types-requests
