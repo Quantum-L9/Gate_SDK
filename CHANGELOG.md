@@ -8,8 +8,12 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+---
+
+## [1.4.0] — 2026-12-16
+
 ### Added
-- **The node logs why it refused a packet (lane SDK-ERRLOG-2).** A failure
+- **The node logs why it refused a packet (lane SDK-ERRLOG-2, #97).** A failure
   packet carries only the error class name, or the handler's declared `problem`
   code, unless `L9_EXPOSE_INTERNAL_ERRORS` is true, and nothing recorded the
   real reason. The node runtime now logs every handler failure on a parsed
@@ -22,7 +26,7 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   unchanged. Spec: `docs/specs/lane-sdk-errlog-2.md`.
 
 ### Changed
-- **Publication is derived from the remote, not recorded in the ledger.** The
+- **Publication is derived from the remote, not recorded in the ledger (#94).** The
   release-identity ledger carried a field stating whether the GitHub release
   existed, and a follow-up pull request had to flip it after every release:
   forget it and a published release stayed unverified, flip it early and the
@@ -44,6 +48,18 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   exact tag pattern omits the `^{}` peel line, so the validator could compare a
   release against a tag object instead of the commit that object names. It now
   asks with a wider pattern and prefers the peeled commit.
+
+### Dependencies
+Development, audit and CI tooling only. The runtime dependencies in
+`pyproject.toml` and `requirements/runtime.lock` are unchanged since 1.3.4.
+- `cryptography` 43.0.0 → 51.0.0 in the pre-commit hook environment (#106).
+- pre-commit hook revisions: the pre-commit-minor-patch group, 5 updates (#104).
+- GitHub Actions: the actions-minor-patch group, 5 updates (#105), and
+  `softprops/action-gh-release` 3.0.4 → 3.0.5 (#98).
+- `pre-commit` 3.7.1 → 4.7.0 in `requirements/precommit.lock` (#100).
+- `filelock` 4.2.7 → 4.3.3 in `requirements/audit.lock` and
+  `requirements/precommit.lock`, clearing its advisories, and stale
+  `cryptography` pip-audit suppressions removed (#101, #102).
 
 ---
 
