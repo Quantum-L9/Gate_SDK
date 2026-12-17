@@ -214,7 +214,7 @@ def test_missing_tags_fail_on_a_non_shallow_clone(tmp_path: Path) -> None:
     """A published release must have its tag objects in a complete clone."""
     origin = tmp_path / "origin"
     _seed_head_only_repo(origin)
-    _git(origin, "tag", "v1.3.4")
+    _git(origin, "tag", "v1.4.0")
     _git(origin, "tag", "v1")
     work = tmp_path / "complete"
     subprocess.run(
