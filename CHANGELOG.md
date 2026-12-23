@@ -18,12 +18,13 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   code, unless `L9_EXPOSE_INTERNAL_ERRORS` is true, and nothing recorded the
   real reason. The node runtime now logs every handler failure on a parsed
   packet at warning level (`constellation_node_sdk.runtime.failure_log`):
-  packet id, action, error class, the `problem` code when present, and
-  `str(exc)` with the node's own secrets (signing key, private key, verifying
-  keys, `GATE_ADMIN_TOKEN`) and secret-shaped text (private-key blocks, URL
-  credentials, bearer tokens, `password=`/`token=`-style assignments) redacted
-  and bounded to 4,000 characters. The caller-facing failure packet is
-  unchanged. Spec: `docs/specs/lane-sdk-errlog-2.md`.
+  packet id, correlation id, action, error class, the `problem` code when
+  present, and `str(exc)`. The correlation id joins the line to the other
+  services' logs. It and the reason have the node's own secrets (signing key,
+  private key, verifying keys, `GATE_ADMIN_TOKEN`) and secret-shaped text
+  (private-key blocks, URL credentials, bearer tokens, `password=`/`token=`-style
+  assignments) redacted, and each is bounded to 4,000 characters. The
+  caller-facing failure packet is unchanged. Spec: `docs/specs/lane-sdk-errlog-2.md`.
 
 ### Changed
 - **Publication is derived from the remote, not recorded in the ledger (#94).** The
