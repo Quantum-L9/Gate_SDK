@@ -82,7 +82,9 @@ def _config(**overrides: Any) -> NodeRuntimeConfig:
     return NodeRuntimeConfig(**values)
 
 
-def _execute(error: Exception, **config_overrides: Any) -> tuple[Any, dict[str, Any]]:
+def _execute(
+    error: Exception, *, correlation_id: str | None = None, **config_overrides: Any
+) -> tuple[Any, dict[str, Any]]:
     clear_handlers()
 
     @register_handler("explode")
@@ -103,6 +105,7 @@ def _execute(error: Exception, **config_overrides: Any) -> tuple[Any, dict[str, 
         destination_node="worker-a",
         source_node="gate",
         reply_to="gate",
+        correlation_id=correlation_id,
         provenance=RoutingProvenance(
             origin_kind="client",
             requested_action="explode",
@@ -139,6 +142,29 @@ def test_a_refused_packet_logs_its_reason_on_the_node(captured: _Capture) -> Non
     for part in (str(packet.header.packet_id), "explode", "ValueError", reason):
         assert part in message, message
     assert response["json"]["payload"]["error"] == "ValueError"
+
+
+def test_a_refused_packet_logs_its_correlation_id(captured: _Capture) -> None:
+    """The id the caller put on the packet joins this line to the other services' logs."""
+    packet, _response = _execute(ValueError("row 0 refused"), correlation_id="run-4711")
+
+    assert packet.header.correlation_id == "run-4711"
+    record = _only_record(captured)
+    assert record.correlation_id == "run-4711"  # type: ignore[attr-defined]
+    assert "correlation_id=run-4711" in record.getMessage()
+
+
+def test_the_logged_correlation_id_is_redacted_and_bounded(captured: _Capture) -> None:
+    """The id is caller-supplied text, so it follows the reason's redaction and length rules."""
+    supplied = f"run-{SIGNING_KEY}-" + "x" * 20_000
+    _execute(ValueError("row 0 refused"), correlation_id=supplied)
+
+    record = _only_record(captured)
+    logged = record.correlation_id  # type: ignore[attr-defined]
+    assert logged == redact_reason(supplied, secrets=(SIGNING_KEY,))
+    assert logged.startswith(f"run-{REDACTED}-")
+    assert logged.endswith("[truncated]")
+    assert SIGNING_KEY not in record.getMessage()
 
 
 def test_the_caller_gets_only_the_class_name_by_default(captured: _Capture) -> None:

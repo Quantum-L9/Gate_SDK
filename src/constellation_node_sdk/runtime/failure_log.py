@@ -4,8 +4,10 @@ A failure packet carries only the error class name, or the handler's declared
 ``problem`` code, unless ``L9_EXPOSE_INTERNAL_ERRORS`` is true
 (``execution.create_error_transport_packet``). Before this module nothing
 recorded the real reason anywhere, so an operator could not tell why a node
-refused. The node now logs it at warning level: packet id, action, error class,
-the ``problem`` code when present, and ``str(exc)`` with secrets redacted.
+refused. The node now logs it at warning level: packet id, correlation id,
+action, error class, the ``problem`` code when present, and ``str(exc)``. The
+correlation id joins the line to the other services' logs; it is caller-supplied
+text, so it is redacted and bounded exactly as the reason is.
 
 The caller-facing packet is unchanged. Redaction applies to the logged text only.
 """
@@ -122,19 +124,26 @@ def log_failure_reason(
     Never raises: the caller's failure handling continues whatever happens here.
     """
     try:
-        reason = redact_reason(_render(error), secrets=node_secrets(config, environ))
+        secrets = node_secrets(config, environ)
+        reason = redact_reason(_render(error), secrets=secrets)
         packet_id = str(packet.header.packet_id)
+        correlation_id = packet.header.correlation_id
+        if correlation_id is not None:
+            correlation_id = redact_reason(correlation_id, secrets=secrets)
         action = packet.header.action
         error_class = error.__class__.__name__
         _LOGGER.warning(
-            "node_failure_reason packet_id=%s action=%s error=%s problem=%s reason=%s",
+            "node_failure_reason packet_id=%s correlation_id=%s action=%s error=%s "
+            "problem=%s reason=%s",
             packet_id,
+            correlation_id,
             action,
             error_class,
             problem_code,
             reason,
             extra={
                 "packet_id": packet_id,
+                "correlation_id": correlation_id,
                 "action": action,
                 "error_class": error_class,
                 "problem_code": problem_code,
