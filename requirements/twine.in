@@ -1,3 +1,7 @@
 # `twine check` on built release artifacts. Compiled against build.lock, the
 # environment it is installed into.
 twine
+# readme-renderer brings docutils in. Below 0.23.1 its HTML writer lets image alt
+# text inject markup (GHSA-v94f-35v7-v735) and its LaTeX writer lets an image URI
+# inject TeX (GHSA-c3cf-rq9c-2hg9).
+docutils>=0.23.1
