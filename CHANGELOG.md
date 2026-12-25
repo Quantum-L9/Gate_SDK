@@ -8,6 +8,10 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+---
+
+## [1.4.0] — 2026-12-25
+
 ### Added
 - **Tracing, once for every node and for Gate (#75).** The November decision kept OpenTelemetry out of
   the SDK until the organization had one telemetry backend with a contract. l9-deploy ADR 0030 is that
@@ -26,12 +30,6 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     allows. A failure is logged once in five minutes.
   - A stopping node sends its queued spans itself, for at most 5 seconds. Uvicorn ends on the signal it
     received, so no exit handler runs.
-
----
-
-## [1.4.0] — 2026-12-16
-
-### Added
 - **The node logs why it refused a packet (lane SDK-ERRLOG-2, #97).** A failure
   packet carries only the error class name, or the handler's declared `problem`
   code, unless `L9_EXPOSE_INTERNAL_ERRORS` is true, and nothing recorded the
