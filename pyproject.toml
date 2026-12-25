@@ -22,7 +22,14 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Tracing for a node that runs under l9-deploy. Off until the deployment names a collector.
+telemetry = [
+  "opentelemetry-sdk>=1.30.0",
+  "opentelemetry-exporter-otlp-proto-http>=1.30.0",
+]
 dev = [
+  "opentelemetry-sdk>=1.30.0",
+  "opentelemetry-exporter-otlp-proto-http>=1.30.0",
   "build>=1.2.0",
   "mypy>=1.11.0",
   "pytest>=8.3.0",

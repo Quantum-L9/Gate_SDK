@@ -220,6 +220,7 @@ class GateDispatchTransport:
             client=self._client,
             transport=self._transport if self._client is None else None,
             headers=trace_headers,
+            target_node=normalized_target,
         )
         raise_for_status(
             response,

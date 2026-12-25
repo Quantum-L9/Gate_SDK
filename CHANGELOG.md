@@ -8,6 +8,25 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Tracing, once for every node and for Gate (#75).** The November decision kept OpenTelemetry out of
+  the SDK until the organization had one telemetry backend with a contract. l9-deploy ADR 0030 is that
+  contract: every release is told its identity and the collector's address in OpenTelemetry's own
+  variables. With the `telemetry` extra installed and `OTEL_EXPORTER_OTLP_ENDPOINT` set,
+  each execution and each packet sent is recorded, in one trace from Gate to worker. FastAPI 0.162 and
+  later opens the request's span and the SDK adds the action, result and packet identifiers to it; on an
+  older FastAPI the SDK opens the span. A node adds no code. Without the extra or the variable nothing
+  changes.
+  - `execution_span(..., root=True)` starts Gate's own sampled root. `create_root_trace_context()`
+    stays unsampled, and a worker that respects its parent's decision records nothing under it.
+  - A span holds identifiers, the bounded result and an exception's class. It never holds a payload, a
+    header or an exception's text.
+  - An unreachable collector never changes an execution. Exports wait 2 seconds, not OpenTelemetry's 10:
+    with the default, a full queue held a stopping process for 31 seconds, past the 30 that a deployment
+    allows. A failure is logged once in five minutes.
+  - A stopping node sends its queued spans itself, for at most 5 seconds. Uvicorn ends on the signal it
+    received, so no exit handler runs.
+
 ---
 
 ## [1.4.0] — 2026-12-16
