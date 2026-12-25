@@ -10,6 +10,12 @@ from fastapi.responses import JSONResponse
 from starlette.responses import Response
 
 from constellation_node_sdk.gate.registration import NodeRegistration
+from constellation_node_sdk.telemetry import (
+    ExecutionSpan,
+    execution_span,
+    flush_telemetry,
+    install_telemetry,
+)
 from constellation_node_sdk.transport.packet import TransportPacket
 
 from .config import NodeRuntimeConfig, get_runtime_config
@@ -93,6 +99,27 @@ async def _handle_transport_request(
     resolved_config: NodeRuntimeConfig,
     validate_ingress: Callable[[TransportPacket], None],
 ) -> JSONResponse:
+    # The one span of an execution, at the same boundary as its metrics.
+    with execution_span(
+        execution_mode, node=resolved_config.node_name, headers=request.headers
+    ) as span:
+        return await _execute_transport_request(
+            request,
+            execution_mode=execution_mode,
+            resolved_config=resolved_config,
+            validate_ingress=validate_ingress,
+            span=span,
+        )
+
+
+async def _execute_transport_request(
+    request: Request,
+    *,
+    execution_mode: Literal["execute", "relay"],
+    resolved_config: NodeRuntimeConfig,
+    validate_ingress: Callable[[TransportPacket], None],
+    span: ExecutionSpan,
+) -> JSONResponse:
     packet: TransportPacket | None = None
     timer = ExecutionTimer()
     request_bytes: int | None = None
@@ -101,6 +128,7 @@ async def _handle_transport_request(
         request_bytes = len(raw) if raw else None
         body = json.loads(raw.decode("utf-8")) if raw else None
     except Exception as exc:
+        span.result(RESULT_REJECTED)
         record_execution(
             config=resolved_config,
             result=RESULT_REJECTED,
@@ -115,6 +143,8 @@ async def _handle_transport_request(
         packet = TransportPacket.model_validate(body)
         if resolved_config.enforce_gate_only_ingress:
             validate_ingress(packet)
+        # Named once it is a well-formed packet; identifiers only, never its payload.
+        span.packet(packet)
 
         route_validation = _resolve_route_validation(
             route_mode=execution_mode,
@@ -163,9 +193,11 @@ async def _handle_transport_request(
         response_bytes = len(
             json.dumps(content, separators=(",", ":"), sort_keys=True).encode("utf-8")
         )
+        result = bound_result(status) if status else RESULT_ACCEPTED
+        span.result(result)
         record_execution(
             config=resolved_config,
-            result=bound_result(status) if status else RESULT_ACCEPTED,
+            result=result,
             duration_seconds=timer.seconds(),
             request_bytes=request_bytes,
             response_bytes=response_bytes,
@@ -178,6 +210,7 @@ async def _handle_transport_request(
         hop_len = (
             len(packet.hop_trace) if packet is not None and packet.hop_trace is not None else 0
         )
+        span.failure(exc)
         if packet is not None:
             # The caller gets the class name or problem code (unless exposure is
             # on); the node keeps the reason, redacted (lane SDK-ERRLOG-2).
@@ -211,6 +244,7 @@ async def _handle_transport_request(
             response_bytes = len(
                 json.dumps(content, separators=(",", ":"), sort_keys=True).encode("utf-8")
             )
+            span.result(RESULT_RETURNED_ERROR_PACKET)
             record_execution(
                 config=resolved_config,
                 result=RESULT_RETURNED_ERROR_PACKET,
@@ -221,6 +255,7 @@ async def _handle_transport_request(
             )
             return JSONResponse(content=content)
 
+        span.result(RESULT_FAILED)
         record_execution(
             config=resolved_config,
             result=RESULT_FAILED,
@@ -270,6 +305,7 @@ def create_node_app(
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         configure_logging(resolved_config)
         run_preflight(resolved_config)
+        install_telemetry(service_name=resolved_service_name)
 
         app.state.lifecycle_started = False
         _apply_readiness(app)
@@ -287,12 +323,18 @@ def create_node_app(
             app.state.lifecycle_started = False
             _apply_readiness(app)
             await participation.stop()
-            await resolved_lifecycle.shutdown()
+            try:
+                await resolved_lifecycle.shutdown()
+            finally:
+                await flush_telemetry()
 
     app = FastAPI(
         title=resolved_service_name,
         version=resolved_version,
         lifespan=lifespan,
+        # The SDK owns the exporter of a node. FastAPI would add its own beside it, and every
+        # span would arrive twice. A FastAPI older than 0.162 keeps this as an unused extra.
+        telemetry={"auto_configure": False},
     )
 
     def _on_participation_change(_status: ParticipationStatus) -> None:

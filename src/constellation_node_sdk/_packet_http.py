@@ -21,6 +21,8 @@ from typing import Any
 
 import httpx
 
+from constellation_node_sdk.telemetry import sending_span
+
 _MAX_BODY_CHARS = 2048
 
 
@@ -65,9 +67,12 @@ async def post_packet_json(
     transport: httpx.AsyncBaseTransport | None = None,
     headers: dict[str, str] | None = None,
     params: dict[str, str] | None = None,
+    target_node: str = "gate",
 ) -> httpx.Response:
     """
     Perform exactly one POST and translate every httpx failure into a typed error.
+
+    ``target_node`` names the receiver in this packet's one sending span.
 
     There is no retry here, on either side of Gate. A failed request is returned
     to the caller as a typed failure: replaying it is a decision that needs
@@ -78,6 +83,34 @@ async def post_packet_json(
     pool, and ``timeout_seconds`` is applied per request so a pooled client's
     own default can never widen this call's deadline.
     """
+    with sending_span("send", target_node=target_node, headers=headers) as (span, sent_headers):
+        response = await _post_once(
+            url=url,
+            json_body=json_body,
+            timeout_seconds=timeout_seconds,
+            errors=errors,
+            what=what,
+            client=client,
+            transport=transport,
+            headers=sent_headers,
+            params=params,
+        )
+        span.http_status(response.status_code)
+        return response
+
+
+async def _post_once(
+    *,
+    url: str,
+    json_body: dict[str, Any],
+    timeout_seconds: float,
+    errors: PacketTransportErrors,
+    what: str,
+    client: httpx.AsyncClient | None,
+    transport: httpx.AsyncBaseTransport | None,
+    headers: dict[str, str] | None,
+    params: dict[str, str] | None,
+) -> httpx.Response:
     request_headers = {"Content-Type": "application/json"}
     if headers:
         request_headers.update(headers)
