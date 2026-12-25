@@ -412,11 +412,24 @@ emit({{"third_party": third_party}})
         "yaml": "pyyaml",
         "uvicorn": "uvicorn",
     }
+    # Imported behind ``except ImportError``: the named extra declares it, and the package
+    # must work without it (this environment installs no extra).
+    import_to_extra = {"opentelemetry": ("telemetry", "opentelemetry-sdk")}
 
-    declared = {
-        requirement.split(">=")[0].split("[")[0].split("==")[0].strip().lower()
-        for requirement in _pyproject()["project"]["dependencies"]
-    }
+    project = _pyproject()["project"]
+
+    def names(requirements: list[str]) -> set[str]:
+        return {
+            requirement.split(">=")[0].split("[")[0].split("==")[0].strip().lower()
+            for requirement in requirements
+        }
+
+    declared = names(project["dependencies"])
+    for module, (extra, distribution) in import_to_extra.items():
+        assert distribution in names(project["optional-dependencies"][extra]), (
+            f"packaged code imports {module} but the {extra} extra does not declare {distribution}"
+        )
+    third_party -= import_to_extra.keys()
 
     unmapped = sorted(name for name in third_party if name not in import_to_distribution)
     assert not unmapped, (
