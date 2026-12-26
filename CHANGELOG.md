@@ -8,6 +8,11 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- A failed answer names its reason in its span's `error.type`: the code the response's own hop declares.
+  A node that was asked for a record it does not have also answers `failed`, and the two must be told
+  apart.
+
 ---
 
 ## [1.4.0] — 2026-12-25

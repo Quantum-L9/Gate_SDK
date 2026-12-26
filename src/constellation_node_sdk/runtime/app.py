@@ -195,6 +195,7 @@ async def _execute_transport_request(
         )
         result = bound_result(status) if status else RESULT_ACCEPTED
         span.result(result)
+        span.answer(response_packet)
         record_execution(
             config=resolved_config,
             result=result,
@@ -245,6 +246,7 @@ async def _execute_transport_request(
                 json.dumps(content, separators=(",", ":"), sort_keys=True).encode("utf-8")
             )
             span.result(RESULT_RETURNED_ERROR_PACKET)
+            span.answer(failure_packet)
             record_execution(
                 config=resolved_config,
                 result=RESULT_RETURNED_ERROR_PACKET,
