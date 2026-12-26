@@ -335,8 +335,10 @@ def create_node_app(
         version=resolved_version,
         lifespan=lifespan,
         # The SDK owns the exporter of a node. FastAPI would add its own beside it, and every
-        # span would arrive twice. A FastAPI older than 0.162 keeps this as an unused extra.
-        telemetry={"auto_configure": False},
+        # span would arrive twice. FastAPI's spans for its own steps would hide the request's
+        # span from the handler, so the execution's facts would land on one of those instead.
+        # A FastAPI older than 0.162 keeps this as an unused extra.
+        telemetry={"auto_configure": False, "operation_spans": False},
     )
 
     def _on_participation_change(_status: ParticipationStatus) -> None:

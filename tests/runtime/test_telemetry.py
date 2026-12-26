@@ -38,8 +38,7 @@ CALLER = {"traceparent": f"00-{'a' * 32}-{'b' * 16}-01"}
 def spans(monkeypatch: pytest.MonkeyPatch) -> Iterator[InMemorySpanExporter]:
     """Record into memory through a provider of this test's own."""
     exporter = InMemorySpanExporter()
-    provider = TracerProvider()
-    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    provider = _provider_of(exporter)
     monkeypatch.setattr(trace, "get_tracer", lambda name, *a, **k: provider.get_tracer(name))
     yield exporter
     clear_handlers()
@@ -61,6 +60,12 @@ def _worker_config() -> NodeRuntimeConfig:
         return_transport_errors=True,
         gate_node_name=dispatch.local_gate_node,
     )
+
+
+def _provider_of(exporter: InMemorySpanExporter) -> TracerProvider:
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    return provider
 
 
 class _OtherProcess(httpx.AsyncBaseTransport):
@@ -216,6 +221,20 @@ def test_the_frameworks_span_becomes_the_executions_span(spans: InMemorySpanExpo
     assert only.instrumentation_scope.name == "framework"
     assert (only.attributes or {})["l9.node"] == WORKER
     assert (only.attributes or {})["l9.status"] == "failed"
+
+
+def test_a_request_is_one_server_span_that_holds_the_executions_facts(
+    spans: InMemorySpanExporter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Whoever opens the span: this SDK, or FastAPI 0.162 and later, which adds inner spans."""
+    monkeypatch.setattr(trace, "get_tracer_provider", lambda: _provider_of(spans))
+    app = create_node_app(config=_worker_config(), auto_register_with_gate=False)
+    with TestClient(app) as client:
+        assert client.post("/v1/execute", content=b"not json").status_code == 400
+    (only,) = spans.get_finished_spans()
+    assert only.kind is trace.SpanKind.SERVER
+    assert (only.attributes or {})["l9.node"] == WORKER
+    assert (only.attributes or {})["l9.status"] == "rejected"
 
 
 @pytest.mark.parametrize("value", ["not-a-traceparent", f"00-{'0' * 32}-{'b' * 16}-01"])
