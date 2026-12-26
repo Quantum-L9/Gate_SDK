@@ -187,6 +187,15 @@ class ExecutionSpan:
         if self._set("l9.status", result) and result in _FAILED_RESULTS:
             self._error()
 
+    def answer(self, packet: TransportPacket) -> None:
+        """Name why a response failed, with the code its own hop already declares.
+
+        A node that looks for a record and finds none answers ``failed`` too. Without the code
+        that reads like an outage. ``_set`` leaves out a code that is not a plain identifier.
+        """
+        if packet.hop_trace:
+            self._set("error.type", packet.hop_trace[-1].error_code)
+
     def http_status(self, status_code: int) -> None:
         if self._span is None:
             return

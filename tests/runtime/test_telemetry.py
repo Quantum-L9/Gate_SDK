@@ -148,6 +148,37 @@ async def test_a_failed_execution_keeps_the_class_and_never_the_text(
     assert SECRET not in worker.to_json()
 
 
+class _Declared(RuntimeError):
+    problem = {"code": "NOT_ADMITTED", "message": SECRET}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("answer", "why"),
+    [
+        ({"status": "failed", "code": "OBJECT_NOT_FOUND", "detail": SECRET}, "OBJECT_NOT_FOUND"),
+        ({"status": "failed", "detail": SECRET}, "handler_reported_failure"),
+        (_Declared(SECRET), "NOT_ADMITTED"),
+        (RuntimeError(SECRET), "RuntimeError"),
+        ({"status": "completed"}, None),
+    ],
+)
+async def test_a_failed_answer_says_why_with_the_nodes_own_code(
+    spans: InMemorySpanExporter, answer: Any, why: str | None
+) -> None:
+    @register_handler("converge")
+    async def handle(_tenant: str, _payload: dict[str, Any]) -> dict[str, Any]:
+        if isinstance(answer, Exception):
+            raise answer
+        return dict(answer)
+
+    await _dispatch_from_gate({})
+
+    _gate, _send, worker = _by_kind(spans)
+    assert (worker.attributes or {}).get("error.type") == why
+    assert SECRET not in worker.to_json()
+
+
 @pytest.mark.asyncio
 async def test_an_unreachable_worker_fails_the_sending_span_and_keeps_its_error(
     spans: InMemorySpanExporter,

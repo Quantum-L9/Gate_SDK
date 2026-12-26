@@ -25,6 +25,8 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     stays unsampled, and a worker that respects its parent's decision records nothing under it.
   - A span holds identifiers, the bounded result and an exception's class. It never holds a payload, a
     header or an exception's text.
+  - A failed answer names its reason in `error.type`: the code the response's own hop declares. A node that
+    was asked for a record it does not have also answers `failed`, and the two must be told apart.
   - An unreachable collector never changes an execution. Exports wait 2 seconds, not OpenTelemetry's 10:
     with the default, a full queue held a stopping process for 31 seconds, past the 30 that a deployment
     allows. A failure is logged once in five minutes.

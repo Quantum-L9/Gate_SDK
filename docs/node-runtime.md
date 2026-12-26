@@ -119,6 +119,9 @@ records traces when both of these hold:
 | the request's own span, else `execute <action>` or `relay <action>` | the node that received the packet. FastAPI 0.162 and later opens it; the SDK adds the attributes | `l9.node`, `l9.action`, `l9.packet_id`, `l9.correlation_id`, `l9.status`, `error.type` |
 | `send` | whoever sent it: Gate to a worker, or a node to Gate | `l9.target_node`, `http.response.status_code`, `error.type` |
 
+`error.type` is the code that the response's hop declares (a handler's own `code`, its `problem` code, or the
+exception's class), so `OBJECT_NOT_FOUND` does not read like an outage.
+
 Gate starts a new trace for each public request and never continues the caller's. So a node's own call to
 Gate, and what Gate then dispatches, are two traces with the same `l9.correlation_id`.
 
