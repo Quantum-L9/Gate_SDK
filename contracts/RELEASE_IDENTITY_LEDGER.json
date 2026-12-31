@@ -2,10 +2,10 @@
   "schema": "l9.gate_sdk.release_identity_ledger.v2",
   "distribution_name": "constellation-node-sdk",
   "import_name": "constellation_node_sdk",
-  "package_version": "1.4.0",
+  "package_version": "1.4.1",
   "protocol_version": "1.0",
   "python_requires": ">=3.12",
-  "release_tag": "v1.4.0",
+  "release_tag": "v1.4.1",
   "compatibility_channel": "v1",
   "consumer_contract": {
     "mode": "moving_major_tag",
@@ -21,11 +21,11 @@
     "channel_promotion": "promote-channel: moves compatibility_channel onto the release object after every gate, then --verify-tag",
     "note": "The only workflow that publishes, releases, or moves the channel. A workflow_dispatch run is a rehearsal and has no path to any of the three."
   },
-  "github_release_url": "https://github.com/Quantum-L9/Gate_SDK/releases/tag/v1.4.0",
+  "github_release_url": "https://github.com/Quantum-L9/Gate_SDK/releases/tag/v1.4.1",
   "artifacts": {
-    "wheel": "constellation_node_sdk-1.4.0-py3-none-any.whl",
-    "sdist": "constellation_node_sdk-1.4.0.tar.gz",
-    "note": "The v1.4.0 release workflow publishes this wheel and sdist to PyPI and attaches them, with sbom-1.4.0.cdx.json, to the GitHub release. Consumers continue to declare compatibility channel v1."
+    "wheel": "constellation_node_sdk-1.4.1-py3-none-any.whl",
+    "sdist": "constellation_node_sdk-1.4.1.tar.gz",
+    "note": "The v1.4.1 release workflow publishes this wheel and sdist to PyPI and attaches them, with sbom-1.4.1.cdx.json, to the GitHub release. Consumers continue to declare compatibility channel v1."
   },
   "agreement_rules": [
     "package_version must equal pyproject.toml [project].version",
@@ -33,18 +33,18 @@
     "compatibility_channel must equal v{major(package_version)}",
     "release_tag and compatibility_channel must resolve to the same released object",
     "publication is derived from the canonical remote, never recorded here: the release tag present means published, absent means prepared but not yet published, and an unreachable remote is a failure rather than either verdict",
-    "consumers must declare compatibility_channel — never the exact release tag, a branch, or a commit sha",
+    "consumers must declare compatibility_channel \u2014 never the exact release tag, a branch, or a commit sha",
     "a generated consumer lock may record the concrete resolved object; that object is execution evidence, not the compatibility contract",
     "a consumer lock whose resolved object differs from the current compatibility_channel target is stale and fails the networked release-identity check",
     "main, master, cryptoxdog/Gate_SDK, and arbitrary 40-character consumer refs are forbidden in active dependency surfaces"
   ],
   "provenance": {
     "authority": "none",
-    "note": "Non-authoritative audit evidence. No validator — in this repository or in any consumer — may treat these values as a required dependency identity.",
+    "note": "Non-authoritative audit evidence. No validator \u2014 in this repository or in any consumer \u2014 may treat these values as a required dependency identity.",
     "superseded_consumer_pin_policy": "Schema v1 carried a consumer_pin object. It first required consumers to pin release_commit_sha 2b2f53a28a59bbfb2fa45f5eac32b722d802209a, then was amended on this branch to preferred=moving_major_tag while still storing a sha. Both are retired: under v2 the consumer contract is the channel alone, and no sha is normative.",
-    "observed_channel_object": "5c1cfc2049b7d8d762d6a08289b465929d6f732e",
-    "observed_at": "2026-12-16T23:14:00Z"
+    "observed_channel_object": "e0b2e027a6511bb38cd7e77f398c5b70afdd84b0",
+    "observed_at": "2026-12-31T21:30:11Z"
   },
-  "observed_at_build": "2026-12-16T23:14:00Z",
+  "observed_at_build": "2026-12-31T21:30:11Z",
   "task_id": "gate-sdk-version-identity-v1"
 }

@@ -8,13 +8,17 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+---
+
+## [1.4.1] — 2026-12-31
+
 ### Fixed
-- An execution's facts are on its request's span with every FastAPI. FastAPI 0.162 and later also opens a
+- An execution's facts are on its request's span with every FastAPI (#122). FastAPI 0.162 and later also opens a
   span for each of its own steps, and the SDK's attributes landed on the endpoint's step, which the
   organization's collector drops. Those inner spans are no longer made.
 
 ### Added
-- A failed answer names its reason in its span's `error.type`: the code the response's own hop declares.
+- A failed answer names its reason in its span's `error.type` (#121): the code the response's own hop declares.
   A node that was asked for a record it does not have also answers `failed`, and the two must be told
   apart.
 
