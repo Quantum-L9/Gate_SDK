@@ -10,11 +10,7 @@
   "consumer_contract": {
     "mode": "moving_major_tag",
     "required_ref": "v1",
-    "forbid_ref_kinds": [
-      "branch",
-      "commit_sha",
-      "fork"
-    ],
+    "forbid_ref_kinds": ["branch", "commit_sha", "fork"],
     "note": "Consumers declare the moving major channel in active dependency manifests and direct executable installs. A resolved commit belongs in a generated lockfile as reproducibility evidence, never in a manifest as the compatibility contract."
   },
   "delivery_branch": "main",
