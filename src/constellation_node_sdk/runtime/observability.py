@@ -24,12 +24,16 @@ from starlette.responses import Response
 
 from .config import NodeRuntimeConfig
 
-# Closed result enum (pack: accepted / rejected / failed / retried / returned-error-packet)
+# Closed result enum. Only ``failed`` and ``returned_error_packet`` are the node's failures.
 RESULT_ACCEPTED: Final = "accepted"
 RESULT_REJECTED: Final = "rejected"
 RESULT_FAILED: Final = "failed"
 RESULT_RETRIED: Final = "retried"
 RESULT_RETURNED_ERROR_PACKET: Final = "returned_error_packet"
+#: The record asked for does not exist. That is an answer.
+RESULT_NOT_FOUND: Final = "not_found"
+#: The handler answered with a word this table does not have. Nothing is claimed about it.
+RESULT_UNKNOWN: Final = "unknown"
 
 BOUNDED_RESULTS: Final[frozenset[str]] = frozenset(
     {
@@ -38,6 +42,8 @@ BOUNDED_RESULTS: Final[frozenset[str]] = frozenset(
         RESULT_FAILED,
         RESULT_RETRIED,
         RESULT_RETURNED_ERROR_PACKET,
+        RESULT_NOT_FOUND,
+        RESULT_UNKNOWN,
     }
 )
 
@@ -46,6 +52,21 @@ _STATUS_TO_RESULT: Final[Mapping[str, str]] = {
     "completed": RESULT_ACCEPTED,
     "ok": RESULT_ACCEPTED,
     "success": RESULT_ACCEPTED,
+    # The other words a response hop may carry (runtime/execution.py).
+    "received": RESULT_ACCEPTED,
+    "validated": RESULT_ACCEPTED,
+    "processing": RESULT_ACCEPTED,
+    "delegated": RESULT_ACCEPTED,
+    # The receipts of a store node. A write on a stale revision or of a record that
+    # exists is refused by a node doing its work, so it is the caller's, like any rejection.
+    "committed": RESULT_ACCEPTED,
+    "claimed": RESULT_ACCEPTED,
+    "renewed": RESULT_ACCEPTED,
+    "released": RESULT_ACCEPTED,
+    "found": RESULT_ACCEPTED,
+    "conflict": RESULT_REJECTED,
+    "refused": RESULT_REJECTED,
+    "not_found": RESULT_NOT_FOUND,
     "rejected": RESULT_REJECTED,
     "invalid_json": RESULT_REJECTED,
     "unauthorized": RESULT_REJECTED,
@@ -55,8 +76,14 @@ _STATUS_TO_RESULT: Final[Mapping[str, str]] = {
     "retried": RESULT_RETRIED,
     "retry": RESULT_RETRIED,
     "returned_error_packet": RESULT_RETURNED_ERROR_PACKET,
-    "returned-error-packet": RESULT_RETURNED_ERROR_PACKET,
+    # Gate counts an answer from its cache with this word.
+    "cached": RESULT_ACCEPTED,
 }
+
+#: ``failed`` answers that say a record does not exist, as (action, the node's code). The same
+#: pair as Gate's, so both count one request alike. Any other action
+#: with this code, and any other code, is still a failure.
+_NOT_THERE: Final[frozenset[tuple[str, str]]] = frozenset({("state.get", "OBJECT_NOT_FOUND")})
 
 BOUNDED_DIRECTIONS: Final[frozenset[str]] = frozenset({"request", "response"})
 
@@ -103,12 +130,20 @@ RETRY_COUNT = Histogram(
 
 
 def bound_result(status: str) -> str:
-    """Map a free-form status string onto the closed result enum."""
+    """Map a free-form status string onto the closed result enum.
+
+    A word nobody listed is ``unknown``. It is not a failure: nothing here says it is one.
+    """
     key = status.strip().lower().replace("-", "_")
-    mapped = _STATUS_TO_RESULT.get(key)
-    if mapped in BOUNDED_RESULTS:
-        return mapped
-    return RESULT_FAILED
+    return _STATUS_TO_RESULT.get(key, RESULT_UNKNOWN)
+
+
+def answer_result(*, action: str, status: str, code: str | None) -> str:
+    """How one handler answer is counted, in the metrics and on its span."""
+    result = bound_result(status) if status.strip() else RESULT_ACCEPTED
+    if result == RESULT_FAILED and (action, code) in _NOT_THERE:
+        return RESULT_NOT_FOUND
+    return result
 
 
 def configure_logging(config: NodeRuntimeConfig) -> None:

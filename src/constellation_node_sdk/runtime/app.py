@@ -29,12 +29,11 @@ from .failure_log import log_failure_reason
 from .inbound_policy import validate_execute_ingress_packet, validate_relay_ingress_packet
 from .lifecycle import LifecycleHook, NoOpLifecycle
 from .observability import (
-    RESULT_ACCEPTED,
     RESULT_FAILED,
     RESULT_REJECTED,
     RESULT_RETURNED_ERROR_PACKET,
     ExecutionTimer,
-    bound_result,
+    answer_result,
     configure_logging,
     metrics_response,
     record_execution,
@@ -193,7 +192,10 @@ async def _execute_transport_request(
         response_bytes = len(
             json.dumps(content, separators=(",", ":"), sort_keys=True).encode("utf-8")
         )
-        result = bound_result(status) if status else RESULT_ACCEPTED
+        hop = response_packet.hop_trace[-1] if response_packet.hop_trace else None
+        result = answer_result(
+            action=packet.header.action, status=status, code=hop.error_code if hop else None
+        )
         span.result(result)
         span.answer(response_packet)
         record_execution(

@@ -8,6 +8,16 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- A successful answer no longer counts as failed because its status word is not one the SDK knew. A node's
+  `committed`, `claimed`, `renewed` and `released` are `accepted`, and its `conflict` and `refused` are
+  `rejected`, in `constellation_node_requests_total` and on the request's span.
+
+### Changed
+- Two more values of the `result` label and of `l9.status`: `not_found` for a record that does not exist, by
+  Gate's own rule, and `unknown` for a status word nobody listed, which was `failed`. A dashboard that shows
+  failures should show `unknown` beside them.
+
 ---
 
 ## [1.4.1] — 2026-12-31
