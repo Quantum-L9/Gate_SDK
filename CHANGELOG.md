@@ -15,7 +15,8 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 - Two more values of the `result` label and of `l9.status`: `not_found` for a record that does not exist, by
-  Gate's own rule, and `unknown` for a status word nobody listed, which was `failed`. A dashboard that shows
+  Gate's own rule, and `unknown` for a status word nobody listed, which was `failed`. The words today's nodes use
+  when they could not do the work, such as `degraded`, stay `failed`. A dashboard that shows
   failures should show `unknown` beside them.
 
 ---

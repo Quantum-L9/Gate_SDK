@@ -41,6 +41,24 @@ RECEIPTS = {
     "not_found": "not_found",
 }
 
+#: Words other nodes answer with today, in the spelling they use.
+WORKER_WORDS = {
+    "healthy": "accepted",
+    "SYNCED": "accepted",
+    "WITHDRAWN": "accepted",
+    "REINSTATED": "accepted",
+    "VERSION_ADVANCED": "accepted",
+    "INVALID_INPUT": "rejected",
+    "all_rejected": "rejected",
+    "degraded": "failed",
+    "blocked": "failed",
+    "unhealthy": "failed",
+    "PROVIDER_UNAVAILABLE": "failed",
+    "TRANSPORT_UNAVAILABLE": "failed",
+    "LEDGER_UNAVAILABLE": "failed",
+    "NOT_ACKNOWLEDGED": "failed",
+}
+
 
 @pytest.fixture()
 def spans(monkeypatch: pytest.MonkeyPatch) -> Iterator[InMemorySpanExporter]:
@@ -113,6 +131,10 @@ def _problem(code: str) -> dict[str, Any]:
     ("action", "payload", "counted", "is_error"),
     [
         *((MOVE, {"status": word}, counted, False) for word, counted in RECEIPTS.items()),
+        *(
+            ("converge", {"status": word}, counted, counted == "failed")
+            for word, counted in WORKER_WORDS.items()
+        ),
         # A read carries no status word of its own.
         (GET, {"payload_status": "present"}, "accepted", False),
         (GET, _problem("OBJECT_NOT_FOUND"), "not_found", False),
@@ -163,3 +185,16 @@ def test_every_class_is_bounded_and_no_unlisted_word_becomes_a_label() -> None:
     for word in (*RECEIPTS, "returned-error-packet", "anything else", "x" * 500):
         assert bound_result(word) in BOUNDED_RESULTS
         assert answer_result(action=GET, status=word, code=None) in BOUNDED_RESULTS
+
+
+@pytest.mark.parametrize(
+    "word",
+    # Answers that nodes give today when they could not do the work.
+    ["PROVIDER_UNAVAILABLE", "TRANSPORT_UNAVAILABLE", "NOT_ACKNOWLEDGED", "degraded"],
+)
+def test_a_failure_a_node_reports_in_its_own_word_stays_visible(
+    spans: InMemorySpanExporter, word: str
+) -> None:
+    assert _answer(MOVE, {"status": word}) == ["failed"]
+    (span,) = [s for s in spans.get_finished_spans() if "l9.status" in (s.attributes or {})]
+    assert span.status.status_code is trace.StatusCode.ERROR
