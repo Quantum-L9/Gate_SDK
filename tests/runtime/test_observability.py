@@ -16,6 +16,7 @@ from constellation_node_sdk.runtime.observability import (
     RESULT_FAILED,
     RESULT_REJECTED,
     RESULT_RETURNED_ERROR_PACKET,
+    RESULT_UNKNOWN,
     bound_result,
     bounded_label_snapshot,
     record_execution,
@@ -64,7 +65,7 @@ def test_bound_result_maps_closed_enum() -> None:
     assert bound_result("rejected") == RESULT_REJECTED
     assert bound_result("failed") == RESULT_FAILED
     assert bound_result("returned-error-packet") == RESULT_RETURNED_ERROR_PACKET
-    assert bound_result("totally-unknown-status") == RESULT_FAILED
+    assert bound_result("totally-unknown-status") == RESULT_UNKNOWN
     assert bound_result("totally-unknown-status") in BOUNDED_RESULTS
 
 
